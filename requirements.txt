@@ -1,0 +1,3 @@
+# Only for the FastAPI app. The core in triage/ and the local server need nothing.
+fastapi>=0.115,<1
+uvicorn>=0.32,<1

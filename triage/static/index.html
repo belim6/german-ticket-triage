@@ -1,0 +1,389 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ticket-Triage: Kennzahlen</title>
+<script>
+// Runs before the first paint, so a stored choice does not flash the other theme.
+try {
+  const stored = localStorage.getItem("triage-theme");
+  if (stored === "light" || stored === "dark") document.documentElement.dataset.theme = stored;
+} catch { /* storage blocked: follow the system setting */ }
+</script>
+<style>
+/* Each colour is written once: light value, dark value. */
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#f6f5f1, #151917); --panel: light-dark(#ffffff, #1e2421);
+  --ink: light-dark(#1d2320, #e9ece9); --muted: light-dark(#5d6762, #a3aea8);
+  --line: light-dark(#dcdad2, #343c38); --track: light-dark(#e9e7df, #2b322e);
+  --accent: light-dark(#1c6650, #6fc3a5);  /* suggested office */
+  --amber: light-dark(#9a4a06, #f0b469);   /* a person takes over */
+  --warn: light-dark(#96310f, #ffb59b);    /* danger or manipulation */
+  --info: light-dark(#2b5b84, #7fb3dc);    /* masked personal data */
+  --warn-bg: light-dark(#fdebe4, #3d2018);
+  /* Bars and tile edges carry no text, so these two can sit further apart than the text colours. */
+  --amber-fill: light-dark(#cb780c, #f0b469); --warn-fill: light-dark(#a32a12, #f4775f);
+}
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 system-ui, sans-serif; }
+main { max-width: 1120px; margin: 0 auto; padding: 28px 20px 60px; }
+h1 { font-size: 26px; line-height: 1.2; margin: 0; }
+h2 { font-size: 17px; margin: 0 0 12px; }
+p { margin: 0 0 12px; }
+.muted { color: var(--muted); font-size: 14px; }
+.tone-accent { --tone: var(--accent); }
+.tone-amber { --tone: var(--amber); --fill: var(--amber-fill); }
+.tone-warn { --tone: var(--warn); --fill: var(--warn-fill); }
+.tone-info { --tone: var(--info); }
+
+.top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 4px; }
+.themes { display: flex; margin-left: auto; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
+.themes button { background: var(--panel); color: var(--muted); border-radius: 0; padding: 6px 12px; font-size: 14px; }
+.themes button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+.themes button:focus-visible { outline-offset: -3px; }
+.pill {
+  display: inline-block; border-radius: 999px; padding: 1px 10px; font-size: 13px; font-weight: 600; white-space: nowrap;
+  color: var(--tone, var(--ink)); background: color-mix(in srgb, var(--tone, var(--muted)) 12%, var(--panel));
+}
+.notice {
+  background: var(--warn-bg); color: var(--warn); border-left: 4px solid var(--warn); border-radius: 6px;
+  padding: 10px 14px; margin: 14px 0 16px; font-size: 15px; line-height: 1.45;
+}
+.notice p { margin: 0; }
+
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px; min-width: 0; }
+.tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 12px; }
+.tile { border-top: 3px solid var(--fill, var(--tone, var(--muted))); }
+.tile strong { display: block; font-size: 30px; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.cols { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; }
+.bar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; font-size: 14px; margin-bottom: 10px; }
+.bar i { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: var(--track); overflow: hidden; }
+.bar i b { display: block; height: 100%; background: var(--fill, var(--tone)); }
+
+label { display: block; font-size: 14px; font-weight: 600; margin-bottom: 4px; }
+input, select, textarea, button { font: inherit; color: inherit; }
+input, select, textarea {
+  width: 100%; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; margin-bottom: 12px;
+}
+textarea { min-height: 112px; resize: vertical; }
+button { background: var(--accent); color: var(--panel); border: 0; border-radius: 6px; padding: 9px 16px; font-weight: 600; cursor: pointer; }
+button:disabled { opacity: .55; cursor: default; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.examples { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 14px; }
+.examples button { background: transparent; color: var(--ink); border: 1px solid var(--line); padding: 6px 12px; font-size: 14px; }
+.examples button:hover { border-color: var(--accent); }
+
+dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 14px; margin: 14px 0 0; font-size: 15px; }
+dt { color: var(--muted); }
+dd { margin: 0; overflow-wrap: anywhere; }
+mark {
+  border-radius: 4px; padding: 1px 5px; font: 600 .86em/1.4 ui-monospace, Menlo, Consolas, monospace;
+  color: var(--info); background: color-mix(in srgb, var(--info) 14%, var(--panel));
+}
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { text-align: left; vertical-align: top; padding: 10px 16px 10px 0; border-top: 1px solid var(--line); }
+th { color: var(--muted); font-weight: 600; border-top: 0; white-space: nowrap; }
+td { overflow-wrap: anywhere; }
+td.time { white-space: nowrap; color: var(--muted); }
+td.outcome { width: 34%; }
+td.outcome span + span { display: block; margin-top: 3px; }
+#login { max-width: 460px; }
+.error { color: var(--warn); }
+
+@media (max-width: 760px) { .tiles { grid-template-columns: 1fr 1fr; } .cols { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 640px) {
+  main { padding: 20px 14px 48px; }
+  .panel { padding: 15px; }
+  .notice { font-size: 14px; }
+  /* Entries stack as cards, so nothing scrolls sideways. */
+  thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  table, tbody, tr, td { display: block; }
+  tr { border-top: 1px solid var(--line); padding: 12px 0; }
+  tr:last-child { padding-bottom: 0; }
+  td { border: 0; padding: 0; }
+  td.outcome { width: auto; margin: 4px 0 6px; }
+}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="top">
+      <h1>Ticket-Triage: Kennzahlen</h1>
+      <span class="pill" id="stage" hidden></span>
+      <div class="themes" role="group" aria-label="Darstellung">
+        <button type="button" data-theme-choice="light">Hell</button>
+        <button type="button" data-theme-choice="dark">Dunkel</button>
+      </div>
+    </div>
+    <p class="muted" id="status">Verbindung wird geprüft …</p>
+  </header>
+  <div class="notice" role="note">
+    <strong>Kein Notruf · 112 / 110</strong>
+    <p>Achtung: Dieses Portal ist kein Notruf. Bei Feuer, Gasgeruch, offenen Stromkabeln oder Gefahr für Menschen rufen Sie bitte sofort die 112 an, bei Bedrohungen oder Straftaten die 110. Meldungen werden hier nicht rund um die Uhr gelesen.</p>
+  </div>
+
+  <form class="panel" id="login" hidden>
+    <label for="key">API-Schlüssel</label>
+    <input id="key" type="password" autocomplete="off" required>
+    <button>Anzeigen</button>
+    <p class="error" id="login-error" role="alert" hidden></p>
+  </form>
+
+  <div id="board" hidden>
+    <section class="tiles" id="tiles" aria-label="Übersicht"></section>
+    <section class="cols">
+      <div class="panel"><h2>Warum ein Mensch übernimmt</h2><div id="reasons"></div></div>
+      <div class="panel"><h2>Zugeordnete Stellen</h2><div id="offices"></div></div>
+    </section>
+    <section class="cols">
+      <form class="panel" id="tester">
+        <h2>Meldung testen</h2>
+        <p class="muted">Nur erfundene Texte eingeben. Der Test wird geschwärzt gespeichert und zählt in den Kennzahlen mit.</p>
+        <div class="examples" id="examples" role="group" aria-label="Beispiele" hidden></div>
+        <label for="category">Kategorie</label>
+        <select id="category">
+          <option value="">keine Angabe</option>
+          <option>Beleuchtung schadhaft</option><option>Ampel schadhaft</option><option>Sperrmüll</option>
+          <option>bauliche Gefahrenstelle</option><option>Papierkorb/Abfalleimer überfüllt</option>
+          <option>Recycling-Container überfüllt</option><option>Spielgerät schadhaft</option>
+          <option>dauerhaftes Falschparken</option>
+        </select>
+        <label for="text">Meldung</label>
+        <textarea id="text" maxlength="4000" required></textarea>
+        <button id="check">Prüfen</button>
+        <p class="error" id="test-error" role="alert" hidden></p>
+      </form>
+      <div class="panel" aria-live="polite">
+        <h2>Ergebnis</h2>
+        <p class="muted" id="no-result">Noch keine Meldung geprüft.</p>
+        <span class="pill" id="result-pill" hidden></span>
+        <dl id="result" hidden></dl>
+      </div>
+    </section>
+    <section class="cols">
+      <div class="panel"><h2>Geschwärzte Daten</h2><div id="pii"></div></div>
+      <div class="panel">
+        <h2>Grenzen</h2>
+        <p class="muted">Der Schwellenwert ist ein Startwert und noch nicht an echten Fällen geprüft. Die Sicherheit ist ein Regelwert, keine Wahrscheinlichkeit.</p>
+        <p class="muted">Geschwärzter Text bleibt personenbezogen: Ungewöhnliche Namen und indirekte Hinweise können durchrutschen.</p>
+        <p class="muted">Die Gefahrenerkennung übersieht auch gängige Formulierungen. Sie ersetzt keinen Blick auf die Meldung.</p>
+      </div>
+    </section>
+    <section class="panel">
+      <h2>Letzte Einträge</h2>
+      <table role="table">
+        <thead role="rowgroup"><tr role="row"><th role="columnheader">Zeit</th><th role="columnheader">Ergebnis</th><th role="columnheader">Meldung (geschwärzt)</th></tr></thead>
+        <tbody id="audit" role="rowgroup"></tbody>
+      </table>
+    </section>
+  </div>
+</main>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const REASONS = {
+  safety_or_threat: "Gefahr oder Drohung", prompt_injection: "Manipulationsversuch",
+  special_category_pii: "Gesundheits- oder andere sensible Daten", pii_gate_failed: "Schwärzung unsicher",
+  out_of_scope: "Nicht zuständig", multi_department: "Mehrere Stellen nötig",
+  ambiguous_jurisdiction: "Zuständigkeit unklar", insufficient_info: "Ort oder Angaben fehlen",
+  low_confidence: "Zu unsicher",
+};
+const ALARMING = ["safety_or_threat", "prompt_injection"];
+const PII = {
+  PERSON_NAME: "Name", EMAIL: "E-Mail", PHONE_DE: "Telefonnummer", IBAN_DE: "IBAN", LICENSE_PLATE_DE: "Kennzeichen",
+  PRIVATE_ADDRESS: "Privatadresse", HEALTH_CONTEXT: "Gesundheitsangabe", SPECIAL_CATEGORY: "Andere sensible Angabe",
+  DATE_OF_BIRTH: "Geburtsdatum", GOV_ID_DE: "Ausweis- oder Steuernummer",
+};
+const WITHHELD = "[TEXT WITHHELD: PII CHECK FAILED]";
+const STAGES = {
+  shadow: ["Schattenbetrieb", "Ergebnisse sind nur Vorschläge"],
+  pilot: ["Pilot", "Mitarbeitende bestätigen jeden Vorschlag"],
+  production: ["Produktivbetrieb", "Klare Fälle gehen direkt an die Stelle"],
+  demo: ["Demo", "Alle Meldungen sind erfunden"],
+};
+// Three cases from the test suite. Shown in the demo only, because every test counts in the figures.
+const EXAMPLES = [
+  ["Straßenlaterne", "Beleuchtung schadhaft", "In der Flensburger Straße vor Hausnummer 12 ist die Straßenlaterne defekt."],
+  ["Mit IBAN und Namen", "bauliche Gefahrenstelle", "Das Schlagloch in der Kufsteiner Straße ist wieder da, bestimmt 10 cm tief. Den Reifenschaden habe ich schon getrennt eingereicht, da fehlte nur noch die IBAN: DE89 3704 0044 0532 0130 00, Kontoinhaberin Erika Musterfrau. Hier geht es mir nur darum, dass das Loch endlich zugemacht wird."],
+  ["Gefahr", "Beleuchtung schadhaft", "Hier hat einer den Laternenmast umgefahren, Kopenhagener Straße direkt am Schulübergang! Unten hängen die Kabel raus und es FUNKT! In einer halben Stunde laufen hier die Kinder lang, schickt sofort jemanden, bevor was passiert!!"],
+];
+const percent = v => v === null ? "–" : (v * 100).toLocaleString("de-DE", {maximumFractionDigits: 0}) + " %";
+const number = v => v.toLocaleString("de-DE", {maximumFractionDigits: 2});
+let key = "";
+
+function el(tag, text, className) {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = text;
+  if (className) node.className = className;
+  return node;
+}
+function show(node, message) { node.textContent = message; node.hidden = !message; }
+
+async function api(path, options = {}) {
+  const response = await fetch(path, {...options, headers: {"X-API-Key": key, "Content-Type": "application/json"}});
+  const data = await response.json();
+  if (!response.ok) {
+    const error = new Error(data.error || "Fehler");
+    error.status = response.status;
+    throw error;
+  }
+  return data;
+}
+
+function bars(target, counts, tone, names = {}) {
+  const entries = Object.entries(counts);
+  const max = Math.max(1, ...entries.map(e => e[1]));
+  target.replaceChildren(...entries.map(([name, count]) => {
+    const row = el("div", undefined, `bar tone-${tone(name)}`), track = el("i"), fill = el("b");
+    fill.style.width = `${count / max * 100}%`;
+    track.append(fill);
+    row.append(el("span", names[name] || name), el("span", number(count)), track);
+    return row;
+  }));
+  if (!entries.length) target.append(el("p", "Noch keine Einträge.", "muted"));
+}
+const reasonTone = reason => ALARMING.includes(reason) ? "warn" : "amber";
+
+// Label and colour for one decision. Outside the production stage a routed ticket is only a suggestion.
+function verdict(e) {
+  if (e.action === "route") return [e.rollout_stage === "production" ? "Zugeordnet" : "Vorschlag", "accent"];
+  return [e.safety_flag ? "Notruf-Hinweis" : "An einen Menschen", e.safety_flag ? "warn" : reasonTone(e.escalation_reason)];
+}
+const outcome = e => e.action === "route" ? e.assigned_office : REASONS[e.escalation_reason];
+
+// Masked text with each placeholder as a readable chip. The stored placeholder stays in the tooltip.
+function masked(tag, text) {
+  const node = el(tag);
+  for (const part of text.split(/(\[REDACTED_\w+\]|\[TEXT WITHHELD: PII CHECK FAILED\])/)) {
+    const type = /^\[REDACTED_(\w+)\]$/.exec(part);
+    if (!type && part !== WITHHELD) { node.append(part); continue; }
+    const chip = el("mark", type ? PII[type[1]] || type[1] : "Text zurückgehalten: Schwärzung unsicher");
+    chip.title = part;
+    node.append(chip);
+  }
+  return node;
+}
+
+async function refresh() {
+  const [kpis, audit] = await Promise.all([api("/v1/kpis"), api("/v1/audit?limit=20")]);
+  $("tiles").replaceChildren(...[
+    [number(kpis.turns), `Nachrichten in ${number(kpis.tickets)} Tickets`, ""],
+    [percent(kpis.route_rate), "mit Zuordnung zu einer Stelle", " tone-accent"],
+    [percent(kpis.escalation_rate), "an einen Menschen übergeben", " tone-amber"],
+    [number(kpis.pii_masked), "persönliche Angaben geschwärzt", " tone-info"],
+  ].map(([value, label, tone]) => {
+    const tile = el("div", undefined, `panel tile${tone}`);
+    tile.append(el("strong", value), el("span", label, "muted"));
+    return tile;
+  }));
+  bars($("reasons"), kpis.by_reason, reasonTone, REASONS);
+  bars($("offices"), kpis.by_office, () => "accent");
+  bars($("pii"), kpis.by_pii_type, () => "info", PII);
+  $("audit").replaceChildren(...audit.entries.map(entry => {
+    const row = el("tr"), result = el("td", undefined, "outcome"), [label, tone] = verdict(entry);
+    result.append(el("span", label, `pill tone-${tone}`), el("span", outcome(entry)));
+    row.append(el("td", new Date(entry.created_at).toLocaleString("de-DE", {dateStyle: "short", timeStyle: "short"}), "time"),
+      result, masked("td", entry.redacted_text));
+    row.setAttribute("role", "row");
+    for (const cell of row.children) cell.setAttribute("role", "cell");
+    return row;
+  }));
+}
+
+async function open() {
+  try {
+    await refresh();
+  } catch (error) {
+    $("login").hidden = false;
+    $("board").hidden = true;
+    if (key) show($("login-error"), error.status === 401 ? "Dieser Schlüssel ist nicht gültig." : "Kennzahlen konnten nicht geladen werden.");
+    sessionStorage.removeItem("triage-key");
+    return;
+  }
+  sessionStorage.setItem("triage-key", key);
+  $("login").hidden = true;
+  $("board").hidden = false;
+}
+
+const themeButtons = [...document.querySelectorAll("[data-theme-choice]")];
+const systemDark = matchMedia("(prefers-color-scheme: dark)");
+function markTheme() {
+  const current = document.documentElement.dataset.theme || (systemDark.matches ? "dark" : "light");
+  for (const button of themeButtons) button.setAttribute("aria-pressed", String(button.dataset.themeChoice === current));
+}
+for (const button of themeButtons) button.addEventListener("click", () => {
+  document.documentElement.dataset.theme = button.dataset.themeChoice;
+  try { localStorage.setItem("triage-theme", button.dataset.themeChoice); } catch { /* applies to this visit only */ }
+  markTheme();
+});
+systemDark.addEventListener("change", markTheme);
+markTheme();
+
+$("examples").append(el("span", "Beispiele:", "muted"), ...EXAMPLES.map(([label, category, text]) => {
+  const button = el("button", label);
+  button.type = "button";
+  button.addEventListener("click", () => {
+    if ($("check").disabled) return;
+    $("category").value = category;
+    $("text").value = text;
+    $("tester").requestSubmit($("check"));
+  });
+  return button;
+}));
+
+$("login").addEventListener("submit", event => {
+  event.preventDefault();
+  key = $("key").value.trim();
+  open();
+});
+$("tester").addEventListener("submit", async event => {
+  event.preventDefault();
+  $("check").disabled = true;
+  show($("test-error"), "");
+  try {
+    const r = await api("/v1/triage", {method: "POST", body: JSON.stringify({text: $("text").value, citizen_category: $("category").value})});
+    const [label, tone] = verdict(r), routed = r.action === "route";
+    const rows = [[routed ? "Stelle" : "Grund", el("dd", outcome(r))]];
+    if (routed) rows.push(["Sicherheit", el("dd", number(r.confidence))]);
+    else if (r.candidate_offices.length) rows.push(["Mögliche Stellen", el("dd", r.candidate_offices.join(", "))]);
+    if (r.safety_flag) rows.push(["Hinweis", el("dd", "Bei Gefahr 112, bei Bedrohung 110 anrufen.")]);
+    rows.push(["Geschwärzt", el("dd", r.redacted_entities.map(e => PII[e.type]).join(", ") || "nichts")],
+      ["Gespeichert", masked("dd", r.redacted_text)]);
+    $("result-pill").textContent = label;
+    $("result-pill").className = `pill tone-${tone}`;
+    $("result").replaceChildren(...rows.flatMap(([name, value]) => [el("dt", name), value]));
+    $("result-pill").hidden = $("result").hidden = false;
+    $("no-result").hidden = true;
+    await refresh();
+  } catch (error) {
+    show($("test-error"), "Die Meldung konnte nicht geprüft werden. Bitte erneut versuchen.");
+  } finally {
+    $("check").disabled = false;
+  }
+});
+
+(async () => {
+  // The start link may carry the key after "#". Browsers never send that part to the server.
+  const fromLink = new URLSearchParams(location.hash.slice(1)).get("key");
+  if (fromLink) history.replaceState(null, "", location.pathname);
+  key = fromLink || sessionStorage.getItem("triage-key") || "";
+  try {
+    const health = await api("/health");
+    const [label, meaning] = STAGES[health.rollout_stage];
+    show($("stage"), label);
+    $("status").textContent = `${meaning}. Schwellenwert ${number(health.confidence_threshold)}: Darunter entscheidet ein Mensch.`;
+    $("examples").hidden = health.rollout_stage !== "demo";
+  } catch {
+    $("status").textContent = "Der Dienst antwortet nicht.";
+  }
+  open();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,44 @@
+services:
+  api:
+    build:
+      context: .
+      target: runtime
+    restart: unless-stopped
+    environment:
+      TRIAGE_API_KEY: ${TRIAGE_API_KEY:?set TRIAGE_API_KEY in .env}
+      TRIAGE_ROLLOUT_STAGE: ${TRIAGE_ROLLOUT_STAGE:-shadow}
+      CONFIDENCE_THRESHOLD: ${CONFIDENCE_THRESHOLD:-0.65}
+      TRIAGE_LLM_PROVIDER: ${TRIAGE_LLM_PROVIDER:-}
+      TRIAGE_LLM_MODEL: ${TRIAGE_LLM_MODEL:-}
+      TRIAGE_LLM_API_KEY: ${TRIAGE_LLM_API_KEY:-}
+    volumes:
+      - triage-data:/data
+    ports:
+      - "127.0.0.1:8080:8080" # reachable from this machine only; use the https profile for the internet
+
+  # docker compose --profile https up -d    (TRIAGE_DOMAIN must point to this server)
+  https:
+    image: caddy:2
+    profiles: [https]
+    restart: unless-stopped
+    command: caddy reverse-proxy --from ${TRIAGE_DOMAIN:-localhost} --to api:8080
+    ports: ["80:80", "443:443"]
+    volumes:
+      - caddy-data:/data
+    depends_on: [api]
+
+  # Empty database with the matching tables, for a later migration. The API does not write to it yet.
+  postgres:
+    image: postgres:17
+    profiles: [postgres]
+    environment:
+      POSTGRES_DB: triage
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./postgres-schema.sql:/docker-entrypoint-initdb.d/schema.sql:ro
+
+volumes:
+  triage-data:
+  caddy-data:
+  postgres-data:

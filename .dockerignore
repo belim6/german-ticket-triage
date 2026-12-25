@@ -1,0 +1,6 @@
+**/__pycache__
+.git
+.env
+data
+*.md
+*.sqlite3*
