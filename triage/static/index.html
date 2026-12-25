@@ -171,7 +171,7 @@ td.outcome span + span { display: block; margin-top: 3px; }
       <div class="panel">
         <h2>Grenzen</h2>
         <p class="muted">Der Schwellenwert ist ein Startwert und noch nicht an echten Fällen geprüft. Die Sicherheit ist ein Regelwert, keine Wahrscheinlichkeit.</p>
-        <p class="muted">Geschwärzter Text bleibt personenbezogen: Ungewöhnliche Namen und indirekte Hinweise können durchrutschen.</p>
+        <p class="muted">Geschwärzter Text bleibt personenbezogen: Auch gewöhnliche Namen und kurze Telefonnummern können durchrutschen.</p>
         <p class="muted">Die Gefahrenerkennung übersieht auch gängige Formulierungen. Sie ersetzt keinen Blick auf die Meldung.</p>
       </div>
     </section>
@@ -216,6 +216,8 @@ const EXAMPLES = [
 const percent = v => v === null ? "–" : (v * 100).toLocaleString("de-DE", {maximumFractionDigits: 0}) + " %";
 const number = v => v.toLocaleString("de-DE", {maximumFractionDigits: 2});
 let key = "";
+let currentStage = "shadow";
+let isPublicDemo = false;
 
 function el(tag, text, className) {
   const node = document.createElement(tag);
@@ -272,9 +274,10 @@ function masked(tag, text) {
 
 async function refresh() {
   const [kpis, audit] = await Promise.all([api("/v1/kpis"), api("/v1/audit?limit=20")]);
+  const routeTileLabel = currentStage === "production" ? "mit Zuordnung zu einer Stelle" : "mit Vorschlag für eine Stelle";
   $("tiles").replaceChildren(...[
     [number(kpis.turns), `Nachrichten in ${number(kpis.tickets)} Tickets`, ""],
-    [percent(kpis.route_rate), "mit Zuordnung zu einer Stelle", " tone-accent"],
+    [percent(kpis.route_rate), routeTileLabel, " tone-accent"],
     [percent(kpis.escalation_rate), "an einen Menschen übergeben", " tone-amber"],
     [number(kpis.pii_masked), "persönliche Angaben geschwärzt", " tone-info"],
   ].map(([value, label, tone]) => {
@@ -375,10 +378,12 @@ $("tester").addEventListener("submit", async event => {
   key = fromLink || sessionStorage.getItem("triage-key") || "";
   try {
     const health = await api("/health");
-    const [label, meaning] = STAGES[health.rollout_stage];
-    show($("stage"), label);
+    currentStage = health.rollout_stage || "shadow";
+    isPublicDemo = Boolean(health.public_demo);
+    const [label, meaning] = STAGES[currentStage];
+    show($("stage"), isPublicDemo ? "Öffentliche Demo" : label);
     $("status").textContent = `${meaning}. Schwellenwert ${number(health.confidence_threshold)}: Darunter entscheidet ein Mensch.`;
-    $("examples").hidden = health.rollout_stage !== "demo";
+    $("examples").hidden = currentStage !== "demo";
   } catch {
     $("status").textContent = "Der Dienst antwortet nicht.";
   }

@@ -23,6 +23,7 @@ class Config:
     # Uncalibrated starting value for the shadow stage. The benchmark did not measure thresholds.
     confidence_threshold: float = 0.65
     rollout_stage: str = "shadow"
+    public_demo: bool = False
     llm_provider: str = ""
     llm_model: str = ""
     llm_api_key: str = ""
@@ -36,6 +37,8 @@ class Config:
             raise ValueError("CONFIDENCE_THRESHOLD must be between 0 and 1")
         if self.rollout_stage not in ROLLOUT_STAGES:
             raise ValueError(f"TRIAGE_ROLLOUT_STAGE must be one of {', '.join(ROLLOUT_STAGES)}")
+        if self.public_demo and self.rollout_stage != "demo":
+            raise ValueError("TRIAGE_PUBLIC_DEMO=1 is only allowed when TRIAGE_ROLLOUT_STAGE=demo")
         if self.llm_provider not in LLM_PROVIDERS:
             raise ValueError("TRIAGE_LLM_PROVIDER must be empty, 'openai' or 'anthropic'")
         if self.llm_provider and not (self.llm_model and self.llm_api_key):
@@ -49,6 +52,7 @@ class Config:
             "db_path": env.get("TRIAGE_DB_PATH") or default_db_path(),
             "confidence_threshold": float(env.get("CONFIDENCE_THRESHOLD") or 0.65),
             "rollout_stage": env.get("TRIAGE_ROLLOUT_STAGE") or "shadow",
+            "public_demo": str(env.get("TRIAGE_PUBLIC_DEMO", "")).strip().lower() in ("1", "true", "yes"),
             "llm_provider": env.get("TRIAGE_LLM_PROVIDER", ""),
             "llm_model": env.get("TRIAGE_LLM_MODEL", ""),
             "llm_api_key": env.get("TRIAGE_LLM_API_KEY", ""),

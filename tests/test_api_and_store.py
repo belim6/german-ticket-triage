@@ -60,6 +60,25 @@ class HttpTest(unittest.TestCase):
         self.assertEqual(self.call("GET", "/v1/kpis")[0].status, 200)
         self.assertEqual(self.call("GET", "/health", key=None)[0].status, 200)
 
+    def test_public_demo_guardrail_and_seed(self):
+        with self.assertRaises(ValueError):
+            Config(api_key=KEY, rollout_stage="shadow", public_demo=True)
+        with self.assertRaises(ValueError):
+            Config(api_key=KEY, rollout_stage="production", public_demo=True)
+        demo_svc = service(rollout_stage="demo", public_demo=True)
+        status, health_raw = demo_svc.handle("GET", "/health", {}, None)
+        self.assertEqual(status, 200)
+        self.assertTrue(health_raw["public_demo"])
+        status, kpis = demo_svc.handle("GET", "/v1/kpis", {}, None)
+        self.assertEqual(status, 200)
+        self.assertEqual(kpis["turns"], 3)
+        self.assertGreaterEqual(kpis["pii_masked"], 2)
+        status, reply = demo_svc.handle(
+            "POST", "/v1/triage", {}, None,
+            json.dumps({"text": LAMP_TEXT, "citizen_category": LAMP}).encode(),
+        )
+        self.assertEqual((status, reply["assigned_office"]), (200, s.BELEUCHTUNG))
+
     def test_triage_round_trip(self):
         response, raw = self.call("POST", "/v1/triage", {"text": LAMP_TEXT, "citizen_category": LAMP, "ticket_id": "T-1"})
         reply = json.loads(raw)

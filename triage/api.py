@@ -20,8 +20,36 @@ from .store import Store
 
 MAX_BODY_BYTES = 64 * 1024
 MAX_TEXT_CHARS = 4000
+DEMO_MAX_PER_MIN = 30
 DASHBOARD = Path(__file__).with_name("static") / "index.html"
 _ID = re.compile(r"[A-Za-z0-9_\-]{1,64}")
+
+DEMO_SEED_REPORTS = (
+    {
+        "ticket_id": "demo-01",
+        "citizen_category": "Beleuchtung schadhaft",
+        "text": "In der Flensburger Straße vor Hausnummer 12 ist die Straßenlaterne defekt.",
+    },
+    {
+        "ticket_id": "demo-02",
+        "citizen_category": "bauliche Gefahrenstelle",
+        "text": (
+            "Das Schlagloch in der Kufsteiner Straße ist wieder da, bestimmt 10 cm tief. "
+            "Den Reifenschaden habe ich schon getrennt eingereicht, da fehlte nur noch die "
+            "IBAN: DE89 3704 0044 0532 0130 00, Kontoinhaberin Erika Musterfrau. "
+            "Hier geht es mir nur darum, dass das Loch endlich zugemacht wird."
+        ),
+    },
+    {
+        "ticket_id": "demo-03",
+        "citizen_category": "Beleuchtung schadhaft",
+        "text": (
+            "Hier hat einer den Laternenmast umgefahren, Kopenhagener Straße direkt am Schulübergang! "
+            "Unten hängen die Kabel raus und es FUNKT! In einer halben Stunde laufen hier die Kinder lang, "
+            "schickt sofort jemanden, bevor was passiert!!"
+        ),
+    },
+)
 
 SECURITY_HEADERS = {
     "Cache-Control": "no-store",
@@ -57,6 +85,10 @@ class TriageService:
         self.config = config
         self.store = store or Store(config.db_path)
         self.classifier = classifier or build_classifier(config)
+        self._demo_timestamps: list[float] = []
+        if self.config.public_demo and self.store.kpis()["turns"] == 0:
+            for sample in DEMO_SEED_REPORTS:
+                self.triage(sample)
 
     # --- operations ---
 
@@ -69,6 +101,7 @@ class TriageService:
             "confidence_threshold": self.config.confidence_threshold,
             "confidence_threshold_calibrated": False,
             "rollout_stage": self.config.rollout_stage,
+            "public_demo": self.config.public_demo,
         }
 
     def triage(self, payload) -> dict:
@@ -152,7 +185,7 @@ class TriageService:
                 raise ApiError(405, "Method not allowed")
             if path == "/health":
                 return 200, self.health()
-            if not hmac.compare_digest((api_key or "").encode(), self.config.api_key.encode()):
+            if not self.config.public_demo and not hmac.compare_digest((api_key or "").encode(), self.config.api_key.encode()):
                 raise ApiError(401, "Missing or invalid X-API-Key")
             if path == "/v1/kpis":
                 return 200, self.store.kpis()
@@ -162,6 +195,12 @@ class TriageService:
                 except ValueError:
                     raise ApiError(422, "limit must be a number") from None
                 return 200, {"entries": self.store.audit(max(1, min(limit, 500)))}
+            if self.config.public_demo:
+                now = time.monotonic()
+                self._demo_timestamps = [t for t in self._demo_timestamps if now - t < 60.0]
+                if len(self._demo_timestamps) >= DEMO_MAX_PER_MIN:
+                    raise ApiError(429, "Public demo rate limit reached; try again in a minute")
+                self._demo_timestamps.append(now)
             if len(body) > MAX_BODY_BYTES:
                 raise ApiError(413, "Body too large")
             try:
